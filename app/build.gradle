@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' }
+
+def ks = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'sa.majlis.tv'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'sa.majlis.tv'
+        minSdk 24
+        targetSdk 35
+        versionCode((System.getenv('VERSION_CODE') ?: '1').toInteger())
+        versionName "1.0.${System.getenv('VERSION_CODE') ?: '0'}"
+    }
+    signingConfigs {
+        if (ks) release {
+            storeFile file(ks)
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias 'majlis'
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        release { signingConfig ks ? signingConfigs.release : signingConfigs.debug }
+    }
+    lint { checkReleaseBuilds false }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
