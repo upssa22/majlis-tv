@@ -60,6 +60,13 @@ body.news.apps-bottom #appbar{top:46.8vw}
 #weather{font-size:1.95vw;margin-top:.6vw;line-height:1.4}
 #weather[hidden]{display:none}
 #say{background:rgba(255,240,220,.16)}
+#agrid{position:absolute;top:11vw;right:6vw;bottom:4vw;left:6vw;display:grid;grid-template-columns:repeat(5,1fr);gap:1.6vw;align-content:start;overflow-y:auto}
+#agrid .tile{display:flex;flex-direction:column;align-items:center;gap:.8vw;padding:1.4vw .5vw;border-radius:1.2vw;background:rgba(28,12,32,.55);font-size:1.55vw;text-align:center;transition:transform .15s}
+#agrid .tile img,#agrid .tile i{width:5vw;height:5vw;border-radius:1vw;object-fit:contain}
+#agrid .tile i{display:flex;align-items:center;justify-content:center;font:500 3vw/1 var(--head);background:var(--soft);color:#21162c}
+#agrid .tile span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#agrid .sel{background:var(--acc);color:var(--on);transform:scale(1.06)}
+#agrid:empty::after{content:"لا توجد تطبيقات مثبتة";opacity:.7;font-size:2vw}
 /* شريط الأخبار */
 #ticker{position:absolute;right:0;bottom:0;width:100vw;height:3.7vw;background:rgba(20,10,28,.82);display:flex;align-items:stretch;z-index:2;transition:transform .5s}
 #ticker.off{transform:translateY(110%)}
@@ -131,6 +138,10 @@ body.news.apps-bottom #appbar{top:46.8vw}
   <div class="view off" id="wall">
     <p class="phrase"></p>
     <div class="low"><div class="t"><small class="ap"></small><span class="hm"></span></div><span id="wnext"></span></div>
+  </div>
+  <div class="view veil off" id="applist">
+    <h2>كل التطبيقات</h2><button class="back">رجوع</button>
+    <div id="agrid"></div>
   </div>
   <div class="view veil off" id="msg">
     <h2>رسالة العائلة</h2><button class="back">رجوع</button><p class="txt" id="msgX"></p>

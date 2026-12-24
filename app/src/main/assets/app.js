@@ -61,7 +61,9 @@ const svg=n=>'<svg viewBox="0 0 24 24">'+I[n]+'</svg>';
 let apps=[],dock=[],sel=0;
 window.onApps=j=>{apps=typeof j==='string'?JSON.parse(j):j;drawDock();if(view==='set')paintItems()};
 function drawDock(){const T=times(now()),mo=now()>=T.fajr&&now()<T.asr,row=$('#row'),arow=$('#arow');row.textContent='';arow.textContent='';
-  dock=[['adhkar',mo?'أذكار الصباح':'أذكار المساء'],['wall','اللوحة الجدارية'],['msg','رسالة العائلة'],['gear','الإعدادات']].map(([id,n])=>{const b=el('button');b.innerHTML=svg(id);b.append(n);row.append(b);return{b,go:()=>show(id==='gear'?'set':id)}});
+  const nav=[['adhkar',mo?'أذكار الصباح':'أذكار المساء'],['wall','اللوحة الجدارية'],['msg','رسالة العائلة'],['gear','الإعدادات']];
+  if(apps.length)nav.push(['apps','التطبيقات']);
+  dock=nav.map(([id,n])=>{const b=el('button');b.innerHTML=svg(id);b.append(n);row.append(b);return{b,go:()=>show(id==='gear'?'set':id==='apps'?'applist':id)}});
   const mine=S.dock?S.apps.map(p=>apps.find(a=>a.p===p)).filter(Boolean):[],sep=(S.appsPos==='top'||S.appsPos==='bottom')&&mine.length;
   if(mine.length){if(!sep)row.append(el('span','sep'));mine.forEach(a=>{const b=el('button','app');b.append(icon(a),a.n);(sep?arow:row).append(b);dock.push({b,go:()=>native?native.launch(a.p):toast('يفتح '+a.n+' على التلفاز')})})}
   $('#appbar').hidden=!sep;document.body.classList.toggle('apps-top',sep&&S.appsPos==='top');document.body.classList.toggle('apps-bottom',sep&&S.appsPos==='bottom');
@@ -83,8 +85,11 @@ function wallPool(){const k=S.wallKind,a=[];if(k==='all'||k==='tasbeeh')a.push(.
 
 /* ---------- العروض ---------- */
 let view='home',dismissed='',touched=Date.now(),adDock='';
-function show(v){stopSay();if(view==='set'&&v!=='set')closePick(true);view=v;['home','adhkar','wall','msg','set'].forEach(i=>$('#'+i).classList.toggle('off',i!==v));
-  if(v==='adhkar')openAdhkar();if(v==='set')openSet();if(v==='home')drawDock();newsBar();tick()}
+function show(v){stopSay();if(view==='set'&&v!=='set')closePick(true);view=v;['home','adhkar','wall','msg','set','applist'].forEach(i=>$('#'+i).classList.toggle('off',i!==v));
+  if(v==='adhkar')openAdhkar();if(v==='set')openSet();if(v==='applist')openApps();if(v==='home')drawDock();newsBar();tick()}
+let gi=0;const GCOLS=5;
+function openApps(){const box=$('#agrid');box.textContent='';apps.forEach((a,i)=>{const b=el('button','tile'+(i===gi?' sel':''));b.append(icon(a),el('span','',a.n));b.onclick=()=>{gi=i;markGrid();native?native.launch(a.p):toast('يفتح '+a.n+' على التلفاز')};box.append(b)});gi=clamp(gi,0,apps.length-1);markGrid()}
+function markGrid(){const t=$$('#agrid .tile');t.forEach((b,i)=>b.classList.toggle('sel',i===gi));if(t[gi])t[gi].scrollIntoView({block:'nearest'})}
 function drawMsg(){$('#msgX').textContent=S.msg||'لا توجد رسالة بعد'}
 let onText=null;
 function ask(title,value,kind,cb){onText=cb;if(native)native.editText(title,value||'',kind);else{onText=null;toast('تُكتب من لوحة مفاتيح التلفاز')}}
@@ -202,6 +207,8 @@ function key(k){touched=Date.now();
   if(view==='home'){if(k==='ArrowLeft')sel=Math.min(dock.length-1,sel+1);else if(k==='ArrowRight')sel=Math.max(0,sel-1);else if(k==='Enter'){dock[sel].go();return true}else return false;mark();return true}
   if(k==='Escape'){show('home');return true}
   if(view==='msg'){if(k==='Enter')editMsg();return true}
+  if(view==='applist'){const n=apps.length;if(!n){if(k==='Escape'||k==='Enter')show('home');return true}
+    if(k==='ArrowLeft')gi=Math.min(n-1,gi+1);else if(k==='ArrowRight')gi=Math.max(0,gi-1);else if(k==='ArrowDown')gi=Math.min(n-1,gi+GCOLS);else if(k==='ArrowUp')gi=gi<GCOLS?gi:gi-GCOLS;else if(k==='Enter'){const a=apps[gi];if(a)native?native.launch(a.p):toast('يفتح '+a.n+' على التلفاز');return true}else if(k==='Escape'){show('home');return true}else return true;markGrid();return true}
   if(k==='ArrowLeft')step(1);else if(k==='ArrowRight')step(-1);else if(k==='Enter')tap();return true}
 window.tvKey=key;      // يعيد false إن لم يُستخدم الزر، فيخرج زر الرجوع من التطبيق
 addEventListener('keydown',e=>{const k={Backspace:'Escape',ContextMenu:'Menu',m:'Menu'}[e.key]||e.key;if(/^(Arrow|Enter|Escape|Menu)/.test(k)&&key(k))e.preventDefault()});
