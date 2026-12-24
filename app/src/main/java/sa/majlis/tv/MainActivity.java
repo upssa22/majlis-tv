@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
 import android.text.InputType;
@@ -24,6 +25,7 @@ import org.json.JSONObject;
 
 import java.io.File;
 import java.util.concurrent.ExecutorService;
+import java.security.MessageDigest;
 import java.util.concurrent.Executors;
 
 /** يعرض الواجهة من ملفات التطبيق نفسه، ويوفّر لها ما لا تستطيعه الصفحة: الريموت والتطبيقات والصوت والأخبار والملفات. */
@@ -37,6 +39,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!genuineSignature()) {
+            showTamperNotice();
+            return;
+        }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         sound = new Sound(this, io, st -> js("onAudio", st));
         web = new WebView(this);
@@ -222,6 +228,44 @@ public class MainActivity extends Activity {
             // الاسم غير ضروري
         }
         return "";
+    }
+
+    private static final String CERT_SHA256 =
+            "E1AD743FC8361B7FC7D86FCD6B3DF7E266D4817CC6362B139995CEC4ACCE4062";
+
+    /** يرفض العمل إذا أُعيد توقيع التطبيق بمفتاح غير مفتاحنا. */
+    private boolean genuineSignature() {
+        try {
+            PackageManager pm = getPackageManager();
+            Signature[] sigs;
+            if (Build.VERSION.SDK_INT >= 28) {
+                SigningInfo si = pm.getPackageInfo(getPackageName(),
+                        PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+                sigs = si.getApkContentsSigners();
+            } else {
+                sigs = pm.getPackageInfo(getPackageName(),
+                        PackageManager.GET_SIGNATURES).signatures;
+            }
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            for (Signature s : sigs) {
+                StringBuilder h = new StringBuilder();
+                for (byte b : md.digest(s.toByteArray())) h.append(String.format("%02X", b));
+                if (CERT_SHA256.contentEquals(h)) return true;
+            }
+            return false;
+        } catch (Exception e) {
+            return true; // عند تعذّر الفحص لا نُعطّل التطبيق على أجهزة غير متوقّعة
+        }
+    }
+
+    private void showTamperNotice() {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setText("نسخة غير موثوقة من التطبيق");
+        t.setTextColor(0xFFFBF3E7);
+        t.setBackgroundColor(0xFF21162C);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setTextSize(22);
+        setContentView(t);
     }
 
     @Override

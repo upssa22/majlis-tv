@@ -21,7 +21,12 @@ android {
         }
     }
     buildTypes {
-        release { signingConfig ks ? signingConfigs.release : signingConfigs.debug }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig ks ? signingConfigs.release : signingConfigs.debug
+        }
     }
     androidResources { noCompress 'wav' }
     lint { checkReleaseBuilds false }

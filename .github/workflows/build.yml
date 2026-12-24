@@ -12,6 +12,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: '17' }
+      - name: Minify web assets
+        run: |
+          npm i -g terser@5
+          cd app/src/main/assets
+          for f in app.js scenes.js data.js; do terser "$f" -c -m -o "$f"; done
       - name: Build
         env:
           VERSION_CODE: ${{ github.run_number }}
