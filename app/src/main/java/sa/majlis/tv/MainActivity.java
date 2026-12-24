@@ -13,6 +13,8 @@ import android.content.pm.SigningInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -29,6 +31,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 
 /** يعرض الواجهة من ملفات التطبيق نفسه، ويوفّر لها ما لا تستطيعه الصفحة: الريموت والتطبيقات والصوت والأخبار والملفات. */
@@ -37,6 +40,8 @@ public class MainActivity extends Activity {
     private final ExecutorService io = Executors.newFixedThreadPool(3);
     private WebView web;
     private Sound sound;
+    private TextToSpeech tts;
+    private boolean ttsReady;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -48,6 +53,12 @@ public class MainActivity extends Activity {
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         sound = new Sound(this, io, st -> js("onAudio", st));
+        tts = new TextToSpeech(this, status -> {
+            if (status == TextToSpeech.SUCCESS && tts != null) {
+                int r = tts.setLanguage(new Locale("ar"));
+                ttsReady = r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+            }
+        });
         web = new WebView(this);
         web.setBackgroundColor(0xFF21162C);
         WebSettings s = web.getSettings();
@@ -187,6 +198,51 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void speak(final String text) {
+            runOnUiThread(() -> {
+                if (ttsReady && tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dhikr");
+                else js("onSpeak", "no");
+            });
+        }
+
+        @JavascriptInterface
+        public void stopSpeak() {
+            runOnUiThread(() -> {
+                if (tts != null) tts.stop();
+            });
+        }
+
+        @JavascriptInterface
+        public void fetchWeather(final double lat, final double lon) {
+            io.execute(() -> {
+                try {
+                    String u = String.format(Locale.US,
+                            "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&current=temperature_2m,weather_code&timezone=auto",
+                            lat, lon);
+                    js("onWeather", Net.text(u), null);
+                } catch (Exception e) {
+                    js("onWeather", null, "net");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setHome() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (RuntimeException e) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    } catch (RuntimeException e2) {
+                        js("toast", getString(R.string.home_hint));
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
         public void pickFile(final String kind) {
             final boolean photo = "photo".equals(kind);
             runOnUiThread(() -> {
@@ -292,6 +348,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         sound.stop();
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
         io.shutdownNow();
         web.destroy();
         super.onDestroy();

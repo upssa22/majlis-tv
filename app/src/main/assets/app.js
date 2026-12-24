@@ -4,7 +4,7 @@ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className
 const native=window.Android||null;       // جسر أندرويد، غير موجود عند المعاينة في المتصفح
 
 /* ---------- الإعدادات المحفوظة ---------- */
-const DEF={country:0,city:0,tz:'auto',h24:false,hadj:0,muezzin:'chime',fajr:'chime',vol:80,audioUrl:'',audioFile:'',audioName:'',pre:10,method:'auto',madhab:'shafi',adj:{fajr:0,sunrise:0,dhuhr:0,asr:0,maghrib:0,isha:0},bg:'najd',photo:'',sky:'auto',color:'sand',idle:10,dock:true,apps:[],news:false,feeds:['bbc'],feedUrl:'',speed:8,msg:''};
+const DEF={country:0,city:0,tz:'auto',h24:false,hadj:0,muezzin:'chime',fajr:'chime',vol:80,audioUrl:'',audioFile:'',audioName:'',pre:10,method:'auto',madhab:'shafi',adj:{fajr:0,sunrise:0,dhuhr:0,asr:0,maghrib:0,isha:0},bg:'najd',photo:'',sky:'auto',color:'sand',idle:10,dock:true,apps:[],news:false,feeds:['bbc'],feedUrl:'',speed:8,msg:'',appsPos:'bottom',adhkarVoice:false,wallKind:'all',weather:true};
 let S=load();
 function load(){let o={};try{o=JSON.parse(localStorage.getItem('majlis-2')||'{}')}catch(e){}
   try{if(!o.msg)o.msg=localStorage.getItem('majlis-msg')||''}catch(e){}
@@ -51,7 +51,7 @@ window.onAudio=(st)=>{if(st==='loading')toast('يجري تحميل الصوت ل
 let set='m',ai=0,rem=[];
 function openAdhkar(){const T=times(now());set=now()>=T.fajr&&now()<T.asr?'m':'e';ai=0;rem=ADH[set].map(x=>x[1]);drawAd()}
 function drawAd(){const L=ADH[set],x=L[ai];$('#adH').textContent=(set==='m'?'أذكار الصباح':'أذكار المساء')+'، '+(ai+1)+' من '+L.length;
-  $('#adX').textContent=x[0];$('#adX').classList.toggle('long',x[0].length>110);$('#adR').textContent=x[2];$('#count').textContent=rem[ai]?'المتبقي '+rem[ai]:'تم'}
+  $('#adX').textContent=x[0];$('#adX').classList.toggle('long',x[0].length>110);$('#adR').textContent=x[2];$('#count').textContent=rem[ai]?'المتبقي '+rem[ai]:'تم';if(S.adhkarVoice&&view==='adhkar')say(x[0])}
 function step(d){ai=clamp(ai+d,0,ADH[set].length-1);drawAd()}
 function tap(){if(rem[ai]>0)rem[ai]--;drawAd();if(!rem[ai]&&ai<ADH[set].length-1){const i=ai;setTimeout(()=>view==='adhkar'&&ai===i&&step(1),500)}}
 
@@ -60,19 +60,30 @@ const I={adhkar:'<path d="M4 5.5C7 4 10 4.5 12 6.5 14 4.500 17 4 20 5.500V19c-3-
 const svg=n=>'<svg viewBox="0 0 24 24">'+I[n]+'</svg>';
 let apps=[],dock=[],sel=0;
 window.onApps=j=>{apps=typeof j==='string'?JSON.parse(j):j;drawDock();if(view==='set')paintItems()};
-function drawDock(){const T=times(now()),mo=now()>=T.fajr&&now()<T.asr,row=$('#row');row.textContent='';
+function drawDock(){const T=times(now()),mo=now()>=T.fajr&&now()<T.asr,row=$('#row'),arow=$('#arow');row.textContent='';arow.textContent='';
   dock=[['adhkar',mo?'أذكار الصباح':'أذكار المساء'],['wall','اللوحة الجدارية'],['msg','رسالة العائلة'],['gear','الإعدادات']].map(([id,n])=>{const b=el('button');b.innerHTML=svg(id);b.append(n);row.append(b);return{b,go:()=>show(id==='gear'?'set':id)}});
-  const mine=S.dock?S.apps.map(p=>apps.find(a=>a.p===p)).filter(Boolean):[];
-  if(mine.length){row.append(el('span','sep'));mine.forEach(a=>{const b=el('button','app');b.append(icon(a),a.n);row.append(b);dock.push({b,go:()=>native?native.launch(a.p):toast('يفتح '+a.n+' على التلفاز')})})}
+  const mine=S.dock?S.apps.map(p=>apps.find(a=>a.p===p)).filter(Boolean):[],top=S.appsPos==='top'&&mine.length;
+  if(mine.length){if(!top)row.append(el('span','sep'));mine.forEach(a=>{const b=el('button','app');b.append(icon(a),a.n);(top?arow:row).append(b);dock.push({b,go:()=>native?native.launch(a.p):toast('يفتح '+a.n+' على التلفاز')})})}
+  $('#appbar').hidden=!top;document.body.classList.toggle('apps-top',!!top);
   dock.forEach((d,i)=>d.b.onclick=()=>{sel=i;mark();d.go()});sel=clamp(sel,0,dock.length-1);mark()}
 function icon(a){if(a.i){const m=el('img');m.src=a.i;m.alt='';return m}return el('i','',a.n.replace(/^ال/,'').slice(0,1))}
-function mark(){dock.forEach((d,i)=>d.b.classList.toggle('sel',i===sel));const b=dock[sel]&&dock[sel].b,row=$('#row');if(!b)return;
-  const vw=innerWidth,extra=Math.max(0,row.offsetWidth-vw),right=row.offsetWidth-b.offsetLeft-b.offsetWidth;      // المسافة من بداية الشريط
-  row.style.transform=`translateX(${clamp(right+b.offsetWidth/2-vw/2,0,extra)}px)`}
+function mark(){dock.forEach((d,i)=>d.b.classList.toggle('sel',i===sel));const b=dock[sel]&&dock[sel].b;if(!b)return;
+  const strip=b.parentElement,vw=innerWidth,extra=Math.max(0,strip.offsetWidth-vw),right=strip.offsetWidth-b.offsetLeft-b.offsetWidth;      // المسافة من بداية الشريط
+  strip.style.transform=`translateX(${clamp(right+b.offsetWidth/2-vw/2,0,extra)}px)`}
+/* ---------- صوت قراءة الأذكار ---------- */
+function say(t){if(native&&native.speak)native.speak(t);else toast('قراءة الأذكار بالصوت تعمل على التلفاز')}
+function stopSay(){if(native&&native.stopSpeak)native.stopSpeak()}
+window.onSpeak=s=>{if(s==='no')toast('صوت القراءة غير متوفّر على هذا الجهاز')};
+/* ---------- الطقس ---------- */
+let weatherAt=0;
+function loadWeather(){const w=$('#weather');if(!S.weather){w.hidden=true;return}weatherAt=Date.now();const c=city();if(native)native.fetchWeather(c[1],c[2]);else onWeather(JSON.stringify({current:{temperature_2m:24,weather_code:2}}),null)}
+window.onWeather=(json,err)=>{const w=$('#weather');if(err||!json||!S.weather){w.hidden=true;return}try{const d=JSON.parse(json).current,x=WX[d.weather_code]||WX['-'];w.hidden=false;w.textContent=`${Math.round(d.temperature_2m)}° · ${x[0]} ${x[1]} — ${city()[0]}`}catch(e){w.hidden=true}};
+/* ---------- محتوى اللوحة الجدارية ---------- */
+function wallPool(){const k=S.wallKind,a=[];if(k==='all'||k==='tasbeeh')a.push(...TASBEEH);if(k==='all'||k==='names')a.push(...NAMES99.map(n=>'يا '+n));if(k==='all'||k==='duas')a.push(...DUAS);return a.length?a:TASBEEH}
 
 /* ---------- العروض ---------- */
 let view='home',dismissed='',touched=Date.now(),adDock='';
-function show(v){if(view==='set'&&v!=='set')closePick(true);view=v;['home','adhkar','wall','msg','set'].forEach(i=>$('#'+i).classList.toggle('off',i!==v));
+function show(v){stopSay();if(view==='set'&&v!=='set')closePick(true);view=v;['home','adhkar','wall','msg','set'].forEach(i=>$('#'+i).classList.toggle('off',i!==v));
   if(v==='adhkar')openAdhkar();if(v==='set')openSet();if(v==='home')drawDock();newsBar();tick()}
 function drawMsg(){$('#msgX').textContent=S.msg||'لا توجد رسالة بعد'}
 let onText=null;
@@ -133,9 +144,14 @@ const SECS=[
   ...(S.bg==='photo'?[{id:'photo',label:'تغيير الصورة',val:()=>S.photo?'اختيار صورة':'لم تُحدَّد',act(){pickFile('photo')}}]:[]),
   pick('sky','ألوان السماء',()=>SKIES,()=>S.sky,v=>{S.sky=v},{live:1}),
   pick('color','لون الواجهة',()=>COLORS.map(c=>[c[0],c[1],'',c[2]]),()=>S.color,v=>{S.color=v;paint()},{live:1}),
-  simple('idle','الانتقال إلى اللوحة الجدارية',[[0,'أبدًا'],[5,'بعد 5 دقائق'],[10,'بعد 10 دقائق'],[30,'بعد 30 دقيقة']],'idle')]],
+  simple('idle','الانتقال إلى اللوحة الجدارية',[[0,'أبدًا'],[5,'بعد 5 دقائق'],[10,'بعد 10 دقائق'],[30,'بعد 30 دقيقة']],'idle'),
+  simple('wallKind','محتوى اللوحة الجدارية',[['all','الكل'],['tasbeeh','التسبيح'],['names','أسماء الله الحسنى'],['duas','أدعية']],'wallKind'),
+  tog('adhkarVoice','قراءة الأذكار بالصوت','adhkarVoice'),
+  tog('weather','عرض الطقس','weather',loadWeather)]],
 ['التطبيقات','apps',()=>[
   tog('dock','إظهار التطبيقات في الشاشة الرئيسية','dock'),
+  simple('appsPos','موضع شريط التطبيقات',[['bottom','أسفل، مع الأزرار'],['top','شريط مستقل أعلى']],'appsPos',drawDock),
+  {id:'home',label:'اجعل التطبيق الشاشة الرئيسية للتلفاز',val:()=>'اختيار',act(){native&&native.setHome?native.setHome():toast('يُضبط من إعدادات التلفاز')}},
   ...(apps.length?apps.map(a=>({id:'p'+a.p,label:a.n,app:a,tog:()=>S.apps.includes(a.p),act(){S.apps=S.apps.includes(a.p)?S.apps.filter(x=>x!==a.p):[...S.apps,a.p];save()}})):[{note:'لا توجد تطبيقات مثبتة يمكن فتحها'}])]],
 ['الأخبار','news',()=>[
   tog('news','إظهار شريط الأخبار','news',loadNews),
@@ -146,7 +162,7 @@ const SECS=[
 ['عن التطبيق','info',()=>[
   {id:'msg',label:'رسالة العائلة',val:()=>S.msg||'إضافة',act:editMsg},
   pick('reset','إعادة الضبط',()=>[[0,'إلغاء'],[1,'حذف كل الإعدادات']],()=>0,v=>{if(v){S=JSON.parse(JSON.stringify(DEF));reset();heads=[];paint();drawMsg()}},{val:()=>''}),
-  {note:'شاشة المجلس، الإصدار '+(native?native.version():'2.0 للمعاينة')+'. المواقيت محسوبة، فقارنها بالتقويم الرسمي في مدينتك واستخدم التعديل بالدقائق عند الحاجة.'},
+  {note:'شاشة المجلس، الإصدار '+(native?native.version():'2.1 للمعاينة')+'. المواقيت محسوبة، فقارنها بالتقويم الرسمي في مدينتك واستخدم التعديل بالدقائق عند الحاجة.'},
   {note:'تسجيلات الأذان من موقع AlAdhan للاستخدام الشخصي، وحقوقها لأصحابها. حساب المواقيت بمكتبة adhan، والخطوط برخصة OFL.'}]]];
 function webUrl(v){try{const u=new URL(/^https?:\/\//i.test(v)?v:'https://'+v);return u.hostname.includes('.')?u.href:''}catch(e){return''}}
 function gmt(z){const t=now(),a=parts(t,z),d=Math.round((Date.UTC(a.year,a.month-1,a.day,a.hour,a.minute)-t)/9e5)/4,h=Math.floor(Math.abs(d)),m=Math.abs(d)%1*60;return'\u200eGMT'+(d<0?'−':'+')+h+(m?':'+m:'')}
@@ -190,7 +206,7 @@ function key(k){touched=Date.now();
 window.tvKey=key;      // يعيد false إن لم يُستخدم الزر، فيخرج زر الرجوع من التطبيق
 addEventListener('keydown',e=>{const k={Backspace:'Escape',ContextMenu:'Menu',m:'Menu'}[e.key]||e.key;if(/^(Arrow|Enter|Escape|Menu)/.test(k)&&key(k))e.preventDefault()});
 $$('.back').forEach(b=>b.onclick=()=>show('home'));$('#wall').onclick=()=>show('home');
-$('#prev').onclick=()=>step(-1);$('#nxt').onclick=()=>step(1);$('#count').onclick=tap;$('#edit').onclick=editMsg;$('#alert').onclick=()=>key('Enter');
+$('#prev').onclick=()=>step(-1);$('#nxt').onclick=()=>step(1);$('#count').onclick=tap;$('#say').onclick=()=>say(ADH[set][ai][0]);$('#edit').onclick=editMsg;$('#alert').onclick=()=>key('Enter');
 $('#mini').onclick=$('#hint').onclick=()=>show('home');
 
 /* ---------- التحديث كل ثانية ---------- */
@@ -208,12 +224,13 @@ function tick(){
   if(cur){id='in'+T[cur];tx='حان وقت صلاة '+NAMES[cur];if(called!==id&&t<T[cur]+MIN){called=id;if(view==='set')show('home');const s=soundFor(cur);if(s!=='none')playId(s)}}
   else if(S.pre&&m<=S.pre){id='pre'+n.at;tx='بقي على صلاة '+NAMES[n.k]+' '+mins(m)}
   const A=$('#alert');if(id&&id!==dismissed&&view!=='set'){if(A.dataset.id!==id||A.dataset.tx!==tx){A.dataset.id=id;A.dataset.tx=tx;A.textContent=tx;A.append(el('small','','اضغط OK للإخفاء'))}A.hidden=false}else A.hidden=true;
-  const mi=Math.floor(t/MIN),p=$('.phrase'),w=PH[Math.floor(mi/2)%PH.length];
-  if(tick.w!==w){const first=!tick.w;tick.w=w;p.style.opacity=0;setTimeout(()=>{p.textContent=w;p.style.opacity=1},first?0:1200)}
+  const mi=Math.floor(t/MIN),p=$('.phrase'),pool=wallPool(),w=pool[(mi>>1)%pool.length];
+  if(tick.w!==w){const first=!tick.w;tick.w=w;p.style.opacity=0;setTimeout(()=>{p.textContent=w;p.style.fontSize=w.length>22?'5vw':w.length>12?'7.5vw':'11vw';p.style.opacity=1},first?0:1200)}
+  if(S.weather&&Date.now()-weatherAt>30*MIN)loadWeather();
   $('#wall .low').style.transform=`translate(${-(mi%4)*.6}vw,${-(mi%3)*.5}vw)`;      // إزاحة خفيفة تحمي الشاشة من الاحتراق
   if(S.idle&&view==='home'&&Date.now()-touched>S.idle*MIN)show('wall');
   if(S.news&&Date.now()-newsAt>(heads.length?15:2)*MIN)loadNews()}
-const App={start(){paint();drawMsg();drawDock();if(native)native.listApps();loadNews();newsBar();tick();setInterval(tick,1000)},
+const App={start(){paint();drawMsg();drawDock();if(native)native.listApps();loadNews();loadWeather();newsBar();tick();setInterval(tick,1000)},
   shift(v){off=v;dismissed='';show(view==='set'?'set':'home')}};
 /* المعاينة في المتصفح فقط: أزرار الريموت المرسومة خارج الشاشة */
 if(!native)addEventListener('message',e=>{const d=e.data||{};if(d.key)key(d.key);if(d.at){const T=times(Date.now()),m={fajr:T.fajr+25*MIN,day:T.dhuhr+40*MIN,asr:T.asr+20*MIN,set:T.maghrib-14*MIN,night:T.isha+70*MIN,pre:nextP(Date.now()).at-10*MIN+500};App.shift(d.at==='now'?0:m[d.at]-Date.now())}
