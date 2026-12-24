@@ -23,6 +23,8 @@ final class Sound {
     private final Listener listener;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private MediaPlayer player;
+    private MediaPlayer speech;
+    private int speechTurn;
     private int turn; // يلغي الطلبات القديمة
 
     Sound(Context context, ExecutorService io, Listener listener) {
@@ -68,6 +70,73 @@ final class Sound {
         ui.post(() -> {
             turn++;
             release();
+        });
+    }
+
+    /** يقرأ مقاطع صوتية من الإنترنت بالتتابع (قراءة الأذكار بالعربية عند غياب صوت الجهاز). */
+    void speakOnline(final java.util.List<String> urls, final Runnable onFail) {
+        ui.post(() -> {
+            stopSpeech();
+            if (urls.isEmpty()) {
+                if (onFail != null) onFail.run();
+                return;
+            }
+            chunk(urls, 0, ++speechTurn, onFail);
+        });
+    }
+
+    private void chunk(final java.util.List<String> urls, final int i, final int me, final Runnable onFail) {
+        if (me != speechTurn || i >= urls.size()) return;
+        io.execute(() -> {
+            File f = new File(context.getCacheDir(), "tts" + Integer.toHexString(urls.get(i).hashCode()));
+            boolean ok = f.length() > 0;
+            if (!ok) {
+                try {
+                    Net.file(urls.get(i), f);
+                    ok = f.length() > 0;
+                } catch (IOException | RuntimeException e) {
+                    ok = false;
+                }
+            }
+            final boolean done = ok;
+            ui.post(() -> {
+                if (me != speechTurn) return;
+                if (!done) {
+                    if (i == 0 && onFail != null) onFail.run();
+                    return;
+                }
+                MediaPlayer p = speech = new MediaPlayer();
+                try {
+                    p.setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+                    p.setDataSource(f.getPath());
+                    p.setOnPreparedListener(MediaPlayer::start);
+                    p.setOnCompletionListener(x -> {
+                        x.release();
+                        if (speech == x) speech = null;
+                        chunk(urls, i + 1, me, onFail);
+                    });
+                    p.setOnErrorListener((x, what, extra) -> {
+                        x.release();
+                        if (speech == x) speech = null;
+                        return true;
+                    });
+                    p.prepareAsync();
+                } catch (IOException | RuntimeException e) {
+                    chunk(urls, i + 1, me, onFail);
+                }
+            });
+        });
+    }
+
+    void stopSpeech() {
+        ui.post(() -> {
+            speechTurn++;
+            if (speech != null) {
+                speech.release();
+                speech = null;
+            }
         });
     }
 

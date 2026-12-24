@@ -40,14 +40,23 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;outlin
 #row .sep{flex:none;width:.12vw;height:3vw;background:rgba(255,240,220,.35);margin-left:1.2vw}
 #row .sel{background:var(--acc);color:var(--on);transform:scale(1.05)}
 .news #times{top:38.7vw}.news #dock{top:45.2vw}
-#appbar{position:absolute;top:1vw;right:0;left:0;width:64vw;height:7vw;overflow:hidden;z-index:1}
+#appbar{position:absolute;right:0;left:0;height:7vw;overflow:hidden;z-index:1;transition:top .3s}
 #appbar[hidden]{display:none}
-#arow{display:flex;align-items:center;height:7vw;padding:0 4.5vw;transition:transform .3s;width:max-content;min-width:100%}
+#arow{display:flex;align-items:center;height:100%;padding:0 4.5vw;transition:transform .3s;width:max-content;min-width:100%}
 #arow button{flex:none;height:5.2vw;margin-left:1.2vw;border-radius:1vw;background:rgba(28,12,32,.6);display:flex;align-items:center;padding:0 1.6vw 0 2vw;font-size:1.9vw;white-space:nowrap;transition:background .2s,color .2s,transform .2s}
 #arow .app img,#arow .app i{width:3.5vw;height:3.5vw;border-radius:.7vw;margin-left:1vw;object-fit:contain;flex:none}
 #arow .app i{display:flex;align-items:center;justify-content:center;font:500 2vw/1 var(--head);background:var(--soft);color:#21162c}
 #arow .sel{background:var(--acc);color:var(--on);transform:scale(1.05)}
+/* شريط علوي مستقل */
+body.apps-top #appbar{top:1vw;width:64vw}
 body.apps-top #next{top:9vw}
+/* شريط سفلي مستقل: نرفع المواقيت والأزرار لإفساح مكانه */
+body.apps-bottom #times{top:36.5vw}
+body.apps-bottom #dock{top:43.3vw}
+body.apps-bottom #appbar{top:50vw;height:5.6vw}
+body.news.apps-bottom #times{top:34vw}
+body.news.apps-bottom #dock{top:40.7vw}
+body.news.apps-bottom #appbar{top:46.8vw}
 #weather{font-size:1.95vw;margin-top:.6vw;line-height:1.4}
 #weather[hidden]{display:none}
 #say{background:rgba(255,240,220,.16)}

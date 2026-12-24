@@ -111,6 +111,30 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    /** روابط نطق عربية للنص، مقسّمًا إلى مقاطع ≤170 حرفًا. */
+    static java.util.ArrayList<String> ttsUrls(String text) {
+        java.util.ArrayList<String> chunks = new java.util.ArrayList<>();
+        StringBuilder cur = new StringBuilder();
+        for (String w : text.trim().split("\\s+")) {
+            if (cur.length() > 0 && cur.length() + w.length() + 1 > 170) {
+                chunks.add(cur.toString());
+                cur.setLength(0);
+            }
+            if (cur.length() > 0) cur.append(' ');
+            cur.append(w);
+        }
+        if (cur.length() > 0) chunks.add(cur.toString());
+        java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+        for (String c : chunks) {
+            try {
+                urls.add("https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=ar&q="
+                        + java.net.URLEncoder.encode(c, "UTF-8"));
+            } catch (Exception ignored) {
+            }
+        }
+        return urls;
+    }
+
     private static String name(int code) {
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP: return "ArrowUp";
@@ -200,8 +224,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speak(final String text) {
             runOnUiThread(() -> {
-                if (ttsReady && tts != null) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dhikr");
-                else js("onSpeak", "no");
+                if (ttsReady && tts != null) {
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "dhikr");
+                } else {
+                    sound.speakOnline(ttsUrls(text), () -> js("onSpeak", "no"));
+                }
             });
         }
 
@@ -209,6 +236,7 @@ public class MainActivity extends Activity {
         public void stopSpeak() {
             runOnUiThread(() -> {
                 if (tts != null) tts.stop();
+                sound.stopSpeech();
             });
         }
 
@@ -342,6 +370,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         sound.stop();
+        sound.stopSpeech();
         super.onStop();
     }
 

@@ -62,9 +62,9 @@ let apps=[],dock=[],sel=0;
 window.onApps=j=>{apps=typeof j==='string'?JSON.parse(j):j;drawDock();if(view==='set')paintItems()};
 function drawDock(){const T=times(now()),mo=now()>=T.fajr&&now()<T.asr,row=$('#row'),arow=$('#arow');row.textContent='';arow.textContent='';
   dock=[['adhkar',mo?'أذكار الصباح':'أذكار المساء'],['wall','اللوحة الجدارية'],['msg','رسالة العائلة'],['gear','الإعدادات']].map(([id,n])=>{const b=el('button');b.innerHTML=svg(id);b.append(n);row.append(b);return{b,go:()=>show(id==='gear'?'set':id)}});
-  const mine=S.dock?S.apps.map(p=>apps.find(a=>a.p===p)).filter(Boolean):[],top=S.appsPos==='top'&&mine.length;
-  if(mine.length){if(!top)row.append(el('span','sep'));mine.forEach(a=>{const b=el('button','app');b.append(icon(a),a.n);(top?arow:row).append(b);dock.push({b,go:()=>native?native.launch(a.p):toast('يفتح '+a.n+' على التلفاز')})})}
-  $('#appbar').hidden=!top;document.body.classList.toggle('apps-top',!!top);
+  const mine=S.dock?S.apps.map(p=>apps.find(a=>a.p===p)).filter(Boolean):[],sep=(S.appsPos==='top'||S.appsPos==='bottom')&&mine.length;
+  if(mine.length){if(!sep)row.append(el('span','sep'));mine.forEach(a=>{const b=el('button','app');b.append(icon(a),a.n);(sep?arow:row).append(b);dock.push({b,go:()=>native?native.launch(a.p):toast('يفتح '+a.n+' على التلفاز')})})}
+  $('#appbar').hidden=!sep;document.body.classList.toggle('apps-top',sep&&S.appsPos==='top');document.body.classList.toggle('apps-bottom',sep&&S.appsPos==='bottom');
   dock.forEach((d,i)=>d.b.onclick=()=>{sel=i;mark();d.go()});sel=clamp(sel,0,dock.length-1);mark()}
 function icon(a){if(a.i){const m=el('img');m.src=a.i;m.alt='';return m}return el('i','',a.n.replace(/^ال/,'').slice(0,1))}
 function mark(){dock.forEach((d,i)=>d.b.classList.toggle('sel',i===sel));const b=dock[sel]&&dock[sel].b;if(!b)return;
@@ -150,7 +150,7 @@ const SECS=[
   tog('weather','عرض الطقس','weather',loadWeather)]],
 ['التطبيقات','apps',()=>[
   tog('dock','إظهار التطبيقات في الشاشة الرئيسية','dock'),
-  simple('appsPos','موضع شريط التطبيقات',[['bottom','أسفل، مع الأزرار'],['top','شريط مستقل أعلى']],'appsPos',drawDock),
+  simple('appsPos','موضع شريط التطبيقات',[['bottom','شريط مستقل أسفل'],['top','شريط مستقل أعلى'],['inline','مع الأزرار']],'appsPos',drawDock),
   {id:'home',label:'اجعل التطبيق الشاشة الرئيسية للتلفاز',val:()=>'اختيار',act(){native&&native.setHome?native.setHome():toast('يُضبط من إعدادات التلفاز')}},
   ...(apps.length?apps.map(a=>({id:'p'+a.p,label:a.n,app:a,tog:()=>S.apps.includes(a.p),act(){S.apps=S.apps.includes(a.p)?S.apps.filter(x=>x!==a.p):[...S.apps,a.p];save()}})):[{note:'لا توجد تطبيقات مثبتة يمكن فتحها'}])]],
 ['الأخبار','news',()=>[
