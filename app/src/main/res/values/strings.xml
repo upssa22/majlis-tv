@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">شاشة المجلس</string>
-    <string name="edit_title">رسالة العائلة</string>
     <string name="save">حفظ</string>
     <string name="cancel">إلغاء</string>
+    <string name="no_open">تعذّر فتح التطبيق</string>
+    <string name="no_picker">لا يوجد مدير ملفات على هذا الجهاز</string>
+    <string name="bad_file">تعذّرت قراءة الملف</string>
 </resources>

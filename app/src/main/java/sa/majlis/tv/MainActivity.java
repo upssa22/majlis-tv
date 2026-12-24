@@ -3,12 +3,18 @@ package sa.majlis.tv;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Bundle;
-import android.text.InputFilter;
+import android.provider.OpenableColumns;
+import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -16,15 +22,23 @@ import android.widget.EditText;
 
 import org.json.JSONObject;
 
-/** يعرض الشاشة من ملفات التطبيق نفسه، ويمرّر أزرار الريموت إليها. لا يحتاج إلى إنترنت. */
+import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** يعرض الواجهة من ملفات التطبيق نفسه، ويوفّر لها ما لا تستطيعه الصفحة: الريموت والتطبيقات والصوت والأخبار والملفات. */
 public class MainActivity extends Activity {
+    private static final int PICK_PHOTO = 1, PICK_AUDIO = 2;
+    private final ExecutorService io = Executors.newFixedThreadPool(3);
     private WebView web;
+    private Sound sound;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        sound = new Sound(this, io, st -> js("onAudio", st));
         web = new WebView(this);
         web.setBackgroundColor(0xFF21162C);
         WebSettings s = web.getSettings();
@@ -32,7 +46,13 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setUseWideViewPort(true);
         s.setTextZoom(100);
+        s.setAllowFileAccess(true);
         web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                return true; // الصفحة الوحيدة هي واجهة التطبيق
+            }
+
             @Override
             @android.annotation.TargetApi(26)
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -45,12 +65,25 @@ public class MainActivity extends Activity {
         web.loadUrl("file:///android_asset/index.html");
     }
 
+    /** يستدعي دالة في الواجهة بقيم نصية آمنة. */
+    private void js(String fn, String... args) {
+        StringBuilder b = new StringBuilder("window.").append(fn).append("&&").append(fn).append('(');
+        for (int i = 0; i < args.length; i++) {
+            if (i > 0) b.append(',');
+            b.append(args[i] == null ? "null"
+                    : JSONObject.quote(args[i]).replace("\u2028", " ").replace("\u2029", " "));
+        }
+        final String code = b.append(')').toString();
+        runOnUiThread(() -> {
+            if (!isDestroyed()) web.evaluateJavascript(code, null);
+        });
+    }
+
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         final String key = name(e.getKeyCode());
         if (key == null) return super.dispatchKeyEvent(e);
-        boolean arrow = key.startsWith("Arrow");
-        if (e.getAction() == KeyEvent.ACTION_DOWN && (arrow || e.getRepeatCount() == 0)) {
+        if (e.getAction() == KeyEvent.ACTION_DOWN && (key.startsWith("Arrow") || e.getRepeatCount() == 0)) {
             web.evaluateJavascript("window.tvKey?tvKey('" + key + "'):false", used -> {
                 if (key.equals("Escape") && !"true".equals(used)) finish();
             });
@@ -68,28 +101,127 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER: return "Enter";
             case KeyEvent.KEYCODE_BACK: return "Escape";
+            case KeyEvent.KEYCODE_MENU:
+            case KeyEvent.KEYCODE_SETTINGS: return "Menu";
             default: return null;
         }
     }
 
     private class Bridge {
         @JavascriptInterface
-        public void editMessage(final String current) {
+        public String version() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void editText(final String title, final String value, final String kind) {
             runOnUiThread(() -> {
                 final EditText input = new EditText(MainActivity.this);
+                input.setInputType("url".equals(kind)
+                        ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI
+                        : InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
                 input.setSingleLine(true);
-                input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(90)});
-                input.setText(current);
+                input.setFilters(new android.text.InputFilter[]{
+                        new android.text.InputFilter.LengthFilter("url".equals(kind) ? 1000 : 90)});
+                input.setText(value);
                 input.setSelection(input.length());
                 new AlertDialog.Builder(MainActivity.this)
-                        .setTitle(R.string.edit_title)
+                        .setTitle(title)
                         .setView(input)
-                        .setPositiveButton(R.string.save, (d, w) -> web.evaluateJavascript(
-                                "setMsg(" + JSONObject.quote(input.getText().toString()) + ")", null))
+                        .setPositiveButton(R.string.save, (d, w) -> js("textDone", input.getText().toString()))
                         .setNegativeButton(R.string.cancel, null)
                         .show();
             });
         }
+
+        @JavascriptInterface
+        public void listApps() {
+            io.execute(() -> js("onApps", Apps.list(MainActivity.this)));
+        }
+
+        @JavascriptInterface
+        public void launch(final String pkg) {
+            final Intent i = Apps.intent(getPackageManager(), pkg);
+            runOnUiThread(() -> {
+                try {
+                    if (i == null) throw new ActivityNotFoundException();
+                    startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (RuntimeException e) {
+                    js("toast", getString(R.string.no_open));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void fetchFeed(final String id, final String url) {
+            io.execute(() -> {
+                try {
+                    js("onFeed", id, Net.text(url), null);
+                } catch (Exception e) {
+                    js("onFeed", id, null, "net");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void playAudio(String src, int volume) {
+            sound.play(src, volume);
+        }
+
+        @JavascriptInterface
+        public void stopAudio() {
+            sound.stop();
+        }
+
+        @JavascriptInterface
+        public void pickFile(final String kind) {
+            final boolean photo = "photo".equals(kind);
+            runOnUiThread(() -> {
+                String type = photo ? "image/*" : "audio/*";
+                int code = photo ? PICK_PHOTO : PICK_AUDIO;
+                for (String action : new String[]{Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT}) {
+                    try {
+                        startActivityForResult(new Intent(action).addCategory(Intent.CATEGORY_OPENABLE).setType(type), code);
+                        return;
+                    } catch (RuntimeException ignored) {
+                        // نجرّب الطريقة التالية
+                    }
+                }
+                js("onFile", kind, null, getString(R.string.no_picker));
+            });
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        final String kind = request == PICK_PHOTO ? "photo" : "audio";
+        final Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
+        if (uri == null) {
+            js("onFile", kind, null, null);
+            return;
+        }
+        io.execute(() -> {
+            try {
+                File f = request == PICK_PHOTO ? Files.photo(this, uri) : Files.audio(this, uri);
+                js("onFile", kind, Uri.fromFile(f).toString(), title(uri));
+            } catch (Exception | OutOfMemoryError e) {
+                js("onFile", kind, null, getString(R.string.bad_file));
+            }
+        });
+    }
+
+    private String title(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0);
+        } catch (RuntimeException ignored) {
+            // الاسم غير ضروري
+        }
+        return "";
     }
 
     @Override
@@ -105,7 +237,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStop() {
+        sound.stop();
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
+        sound.stop();
+        io.shutdownNow();
         web.destroy();
         super.onDestroy();
     }

@@ -10,7 +10,7 @@ android {
         minSdk 24
         targetSdk 35
         versionCode((System.getenv('VERSION_CODE') ?: '1').toInteger())
-        versionName "1.0.${System.getenv('VERSION_CODE') ?: '0'}"
+        versionName "2.0.${System.getenv('VERSION_CODE') ?: '0'}"
     }
     signingConfigs {
         if (ks) release {
@@ -23,6 +23,7 @@ android {
     buildTypes {
         release { signingConfig ks ? signingConfigs.release : signingConfigs.debug }
     }
+    androidResources { noCompress 'wav' }
     lint { checkReleaseBuilds false }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

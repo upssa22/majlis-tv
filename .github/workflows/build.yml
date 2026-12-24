@@ -27,4 +27,4 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v1.0.${{ github.run_number }}" majlis.apk --title "1.0.${{ github.run_number }}" --notes "ملف التثبيت لشاشات Android TV" --latest
+        run: gh release create "v2.0.${{ github.run_number }}" majlis.apk --title "2.0.${{ github.run_number }}" --notes "ملف التثبيت لشاشات Android TV" --latest
